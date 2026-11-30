@@ -1,0 +1,111 @@
+{% extends "plantilla.html" %}
+
+{% block titulo %}Reportes - Papelia{% endblock %}
+
+{% block cabecera %}Reportes de ventas{% endblock %}
+
+{% block contenido %}
+
+<div class="container mt-4">
+
+    <h4 class="mb-4">Resumen general</h4>
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <i class="fas fa-receipt fa-2x text-primary mb-3"></i>
+                    <h6 class="text-muted">Ventas realizadas</h6>
+                    <h3>{{ resumen.total_ventas }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <i class="fas fa-dollar-sign fa-2x text-success mb-3"></i>
+                    <h6 class="text-muted">Ingresos totales</h6>
+                    <h3>${{ "%.2f"|format(resumen.ingresos_totales) }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <i class="fas fa-chart-line fa-2x text-info mb-3"></i>
+                    <h6 class="text-muted">Promedio por venta</h6>
+                    <h3>${{ "%.2f"|format(resumen.promedio_venta) }}</h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <h4 class="mb-3">Resumen del día</h4>
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-6">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted">Ventas de hoy</h6>
+                    <h3>{{ hoy.ventas_hoy }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted">Ingresos de hoy</h6>
+                    <h3>${{ "%.2f"|format(hoy.ingresos_hoy) }}</h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm">
+
+        <div class="card-header">
+            <h5 class="mb-0">Productos más vendidos</h5>
+        </div>
+
+        <div class="card-body">
+
+            {% if productos %}
+
+            <div class="table-responsive">
+                <table class="table table-hover">
+
+                    <thead>
+                        <tr>
+                            <th>Producto</th>
+                            <th>Cantidad vendida</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for producto in productos %}
+                        <tr>
+                            <td>{{ producto.nombre }}</td>
+                            <td>{{ producto.cantidad_vendida }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+
+                </table>
+            </div>
+
+            {% else %}
+
+            <p class="text-muted text-center mb-0">Todavía no hay productos vendidos</p>
+
+            {% endif %}
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}

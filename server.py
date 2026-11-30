@@ -1,6 +1,6 @@
 import os
 import json
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from flask_mysqldb import MySQL
 from flask_wtf.csrf import CSRFProtect
@@ -164,6 +164,13 @@ def logout():
     flash('Sesión cerrada correctamente', 'success')
     return redirect(url_for('inicio'))
 
+@app.route('/acercade')
+def acercade():
+    return render_template('acercade.html')
+
+@app.route('/contacto')
+def contacto():
+    return render_template('contacto.html')
 
 # Catálogo de productos
 @app.route('/catalogo')
@@ -181,6 +188,137 @@ def catalogo():
         print('Error al cargar el catálogo:', error)
         flash('No fue posible cargar el catálogo', 'danger')
         return redirect(url_for('inicio'))
+
+
+@app.route('/carrito')
+def carrito():
+    if not requiere_rol(3):
+        return redirect(url_for('inicio'))
+
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        carrito_sesion = session.get('carrito', [])
+        carrito_productos = []
+        total = Decimal('0.00')
+
+        for item in carrito_sesion:
+            id_producto = item.get('id_producto')
+            cantidad = item.get('cantidad')
+
+            if (type(id_producto) is not int or id_producto <= 0
+                    or type(cantidad) is not int or cantidad <= 0):
+                continue
+
+            cursor.execute("""SELECT id_producto, nombre, precio, stock FROM productos
+                WHERE id_producto = %s""", (id_producto,))
+
+            producto = cursor.fetchone()
+
+            if not producto:
+                continue
+
+            precio = Decimal(str(producto['precio']))
+            subtotal = precio * cantidad
+
+            carrito_productos.append({
+                'id_producto': producto['id_producto'],
+                'nombre': producto['nombre'],
+                'precio': precio,
+                'cantidad': cantidad,
+                'subtotal': subtotal
+            })
+
+            total += subtotal
+
+            if cantidad > producto['stock']:
+                flash(f"Stock insuficiente para {producto['nombre']}",'warning')
+
+        return render_template('carrito.html', carrito=carrito_productos,total=total)
+
+    except Exception as error:
+        print('Error al cargar el carrito:', error)
+        flash('No fue posible cargar el carrito', 'danger')
+        return redirect(url_for('catalogo'))
+
+    finally:
+        if cursor:
+            cursor.close()
+
+@app.route('/agregar_carrito/<int:id_producto>', methods=['POST'])
+def agregar_carrito(id_producto):
+    if not requiere_rol(3):
+        return redirect(url_for('inicio'))
+
+    cursor = None
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute("""SELECT id_producto, nombre, stock FROM productos WHERE id_producto = %s""", (id_producto,))
+
+        producto = cursor.fetchone()
+
+        if not producto:
+            flash('El producto no existe', 'danger')
+            return redirect(url_for('catalogo'))
+
+        if producto['stock'] <= 0:
+            flash('Este producto no tiene existencias', 'warning')
+            return redirect(url_for('catalogo'))
+
+        carrito = session.get('carrito', [])
+        encontrado = False
+
+        for item in carrito:
+            if item['id_producto'] == id_producto:
+                if item['cantidad'] >= producto['stock']:
+                    flash('No hay más existencias disponibles', 'warning')
+                    return redirect(url_for('catalogo'))
+
+                item['cantidad'] += 1
+                encontrado = True
+                break
+
+        if not encontrado:
+            carrito.append({
+                'id_producto': id_producto,
+                'cantidad': 1})
+
+        session['carrito'] = carrito
+
+        flash('Producto agregado al carrito', 'success')
+        return redirect(url_for('catalogo'))
+
+    except Exception as error:
+        print('Error al agregar al carrito:', error)
+        flash('No fue posible agregar el producto', 'danger')
+        return redirect(url_for('catalogo'))
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
+@app.route('/quitar_carrito/<int:id_producto>', methods=['POST'])
+def quitar_carrito(id_producto):
+    if not requiere_rol(3):
+        return redirect(url_for('inicio'))
+
+    carrito = session.get('carrito', [])
+
+    carrito = [
+        item for item in carrito
+        if item.get('id_producto') != id_producto
+    ]
+
+    session['carrito'] = carrito
+
+    flash('Producto eliminado del carrito', 'success')
+    return redirect(url_for('carrito'))
+
 
 # Punto de venta
 @app.route('/ventas')
@@ -317,6 +455,121 @@ def registrar_venta():
             cursor.close()
 
 
+@app.route('/confirmar_compra', methods=['POST'])
+def confirmar_compra():
+    if not requiere_rol(3):
+        return redirect(url_for('inicio'))
+
+    cursor = None
+
+    try:
+        carrito = session.get('carrito', [])
+
+        if not isinstance(carrito, list) or not carrito:
+            flash('Tu carrito está vacío', 'warning')
+            return redirect(url_for('carrito'))
+
+        ids = set()
+
+        for item in carrito:
+            if not isinstance(item, dict):
+                flash('Los datos de la compra no son válidos', 'danger')
+                return redirect(url_for('carrito'))
+
+            id_producto = item.get('id_producto')
+            cantidad = item.get('cantidad')
+
+            if (type(id_producto) is not int or id_producto <= 0
+                or type(cantidad) is not int or cantidad <= 0):
+                flash('Los datos de la compra no son válidos', 'danger')
+                return redirect(url_for('carrito'))
+
+            if id_producto in ids:
+                flash('Hay productos duplicados en el carrito', 'danger')
+                return redirect(url_for('carrito'))
+
+            ids.add(id_producto)
+
+        cursor = mysql.connection.cursor()
+        cursor.execute("START TRANSACTION")
+
+        productos_compra = []
+        total = Decimal('0.00')
+
+        for item in carrito:
+            cursor.execute("""SELECT id_producto, nombre, precio, stock FROM productos
+                WHERE id_producto = %s FOR UPDATE""", (item['id_producto'],))
+
+            producto = cursor.fetchone()
+
+            if not producto:
+                mysql.connection.rollback()
+                flash('Uno de los productos ya no existe', 'danger')
+                return redirect(url_for('carrito'))
+
+            cantidad = item['cantidad']
+
+            if producto['stock'] < cantidad:
+                mysql.connection.rollback()
+                flash(f"Stock insuficiente para {producto['nombre']}",'warning')
+                return redirect(url_for('carrito'))
+
+            precio = Decimal(str(producto['precio']))
+            total += precio * cantidad
+
+            productos_compra.append({
+                'id_producto': producto['id_producto'],
+                'cantidad': cantidad,
+                'precio': precio
+            })
+
+        cursor.execute("""INSERT INTO ventas (id_empleado, id_cliente, total) VALUES (NULL, %s, %s)""",
+            (session['id_usuario'], total))
+
+        id_venta = cursor.lastrowid
+
+        for producto in productos_compra:
+            cursor.execute("""INSERT INTO detalle_venta (id_venta, id_producto, cantidad, precio_unitario)
+                VALUES (%s, %s, %s, %s)""", (
+                id_venta,
+                producto['id_producto'],
+                producto['cantidad'],
+                producto['precio']
+            ))
+
+            cursor.execute("""UPDATE productos SET stock = stock - %s
+                WHERE id_producto = %s AND stock >= %s""", (
+                producto['cantidad'],
+                producto['id_producto'],
+                producto['cantidad']
+            ))
+
+            if cursor.rowcount != 1:
+                raise Exception('No fue posible actualizar el inventario')
+
+        mysql.connection.commit()
+
+        session['carrito'] = []
+
+        flash('¡Tu compra se realizó correctamente!', 'success')
+        return redirect(url_for('carrito'))
+
+    except (ValueError, TypeError, KeyError):
+        mysql.connection.rollback()
+        flash('Los datos de la compra no son válidos', 'danger')
+        return redirect(url_for('carrito'))
+
+    except Exception as error:
+        mysql.connection.rollback()
+        print('Error al confirmar la compra:', error)
+        flash('No fue posible completar tu compra', 'danger')
+        return redirect(url_for('carrito'))
+
+    finally:
+        if cursor:
+            cursor.close()
+
+
 # Historial de las ventas
 @app.route('/historial_ventas')
 def historial_ventas():
@@ -379,11 +632,51 @@ def detalle_venta(id_venta):
         return redirect(url_for('historial_ventas'))
 
 
+# Reportes de ventas
+@app.route('/reportes')
+def reportes():
+    if not requiere_rol(1, 2):
+        return redirect(url_for('inicio'))
+
+    try:
+        cursor = mysql.connection.cursor()
+
+        cursor.execute("""SELECT COUNT(*) AS total_ventas, COALESCE(SUM(total), 0) AS ingresos_totales,
+                COALESCE(AVG(total), 0) AS promedio_venta FROM ventas""")
+
+        resumen = cursor.fetchone()
+
+        cursor.execute("""SELECT COUNT(*) AS ventas_hoy, COALESCE(SUM(total), 0) AS ingresos_hoy
+            FROM ventas WHERE DATE(fecha) = CURDATE()""")
+
+        hoy = cursor.fetchone()
+
+        cursor.execute("""SELECT p.nombre, SUM(dv.cantidad) AS cantidad_vendida FROM detalle_venta dv
+            INNER JOIN productos p ON dv.id_producto = p.id_producto GROUP BY p.id_producto, p.nombre
+            ORDER BY cantidad_vendida DESC LIMIT 5""")
+
+        productos = cursor.fetchall()
+
+        cursor.close()
+
+        return render_template('reportes.html',
+            resumen=resumen,
+            hoy=hoy,
+            productos=productos)
+
+    except Exception as error:
+        print('Error al generar reportes:', error)
+        flash('No fue posible generar los reportes', 'danger')
+        return redirect(url_for('inicio'))
+
+
 # Inventario: registrar productos
 @app.route('/inventario', methods=['GET', 'POST'])
 def inventario():
     if not requiere_rol(1, 2):
         return redirect(url_for('inicio'))
+
+    cursor = None
 
     try:
         cursor = mysql.connection.cursor()
@@ -398,11 +691,11 @@ def inventario():
                 flash('Completa todos los campos', 'warning')
             else:
                 try:
-                    precio = float(precio)
+                    precio = Decimal(precio)
                     stock = int(stock)
                     id_categoria = int(id_categoria)
 
-                    if precio <= 0 or stock < 0:
+                    if not precio.is_finite() or precio <= 0 or stock < 0:
                         raise ValueError('Valores inválidos')
 
                     if len(nombre) > 100:
@@ -430,7 +723,6 @@ def inventario():
             FROM productos p INNER JOIN categorias c ON p.id_categoria = c.id_categoria ORDER BY p.nombre""")
         productos = cursor.fetchall()
 
-        cursor.close()
 
         return render_template('inventario.html', categorias=categorias, productos=productos)
 
@@ -439,6 +731,11 @@ def inventario():
         print('Error en inventario:', error)
         flash('No fue posible procesar el inventario', 'danger')
         return redirect(url_for('inicio'))
+
+    finally:
+        if cursor:
+            cursor.close()
+
 
 # Editar los productos del inventario
 @app.route('/editar_producto/<int:id_producto>', methods=['GET', 'POST'])
@@ -473,11 +770,11 @@ def editar_producto(id_producto):
 
             else:
                 try:
-                    precio = float(precio)
+                    precio = Decimal(precio)
                     stock = int(stock)
                     id_categoria = int(id_categoria)
 
-                    if precio <= 0 or stock < 0 or len(nombre) > 100:
+                    if (not precio.is_finite() or precio <= 0 or stock < 0 or len(nombre) > 100):
                         raise ValueError
 
                     cursor.execute("""SELECT id_categoria FROM categorias WHERE id_categoria = %s""", (id_categoria,))

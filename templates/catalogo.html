@@ -19,6 +19,11 @@
                     <th>Categoría</th>
                     <th>Precio</th>
                     <th>Existencias</th>
+
+                    {% if session.get('id_rol') == 3 %}
+                    <th>Comprar</th>
+                    {% endif %}
+
                 </tr>
             </thead>
 
@@ -29,6 +34,24 @@
                     <td>{{ producto.categoria }}</td>
                     <td>${{ "%.2f"|format(producto.precio) }}</td>
                     <td>{{ producto.stock }}</td>
+
+                    {% if session.get('id_rol') == 3 %}
+                    <td>
+                        {% if producto.stock > 0 %}
+                        <form method="POST" action="{{ url_for('agregar_carrito', id_producto=producto.id_producto) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm btn-primary">
+                                <i class="fas fa-cart-plus"></i> Agregar
+                            </button>
+                        </form>
+                        {% else %}
+                        <button class="btn btn-sm btn-secondary" disabled>
+                            Sin existencias
+                        </button>
+                        {% endif %}
+                    </td>
+                    {% endif %}
+
                 </tr>
                 {% endfor %}
             </tbody>

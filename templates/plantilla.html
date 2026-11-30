@@ -40,19 +40,54 @@
                                 <a class="nav-link" href="/catalogo">Catálogo</a>
                             </li>
 
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ url_for('acercade') }}">Acerca de</a>
+                            </li>
+
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ url_for('contacto') }}">Contacto</a>
+                            </li>
+
                             {% if session.get('id_usuario') %}
                                 <li class="nav-item">
                                     <a class="nav-link" href="/perfil">Mi perfil</a>
                                 </li>
 
+                                {% if session.get('id_rol') == 3 %}
                                 <li class="nav-item">
-                                    <a class="nav-link" href="/inventario">Inventario</a>
+                                    <a class="nav-link" href="{{ url_for('carrito') }}">
+                                        <i class="fas fa-shopping-cart"></i> Mi carrito
+                                    </a>
+                                </li>
+                                {% endif %}
+
+                                {% if session.get('id_rol') in [1, 2] %}
+
+                                <li class="nav-item">
+                                    <a class="nav-link" href="{{ url_for('inventario') }}">Inventario</a>
                                 </li>
 
-                            {% else %}
                                 <li class="nav-item">
-                                    <a class="nav-link" href="/login">Iniciar Sesión</a>
+                                    <a class="nav-link" href="{{ url_for('ventas') }}">Punto de venta</a>
                                 </li>
+
+                                <li class="nav-item">
+                                    <a class="nav-link" href="{{ url_for('historial_ventas') }}">Historial</a>
+                                </li>
+
+                                <li class="nav-item">
+                                    <a class="nav-link" href="{{ url_for('reportes') }}">
+                                        <i class="fas fa-chart-bar"></i>
+                                        Reportes
+                                    </a>
+                                </li>
+
+                                {% endif %}
+                            
+                            {% else %}
+                            <li class="nav-item">
+                                <a class="nav-link" href="/login">Iniciar Sesión</a>
+                            </li>
                             {% endif %}
                             
                         </ul>
