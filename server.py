@@ -1,4 +1,5 @@
 import os
+import uuid
 import json
 from decimal import Decimal, InvalidOperation
 from flask import Flask, render_template, request, redirect, url_for, flash, session
@@ -6,10 +7,14 @@ from flask_mysqldb import MySQL
 from flask_wtf.csrf import CSRFProtect
 from dotenv import load_dotenv
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
 
 load_dotenv()
 
 app = Flask(__name__)
+
+app.config['UPLOAD_FOLDER']= os.path.join(app.static_folder, 'img', 'productos')
+os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
 
@@ -177,7 +182,7 @@ def contacto():
 def catalogo():
     try:
         cursor = mysql.connection.cursor()
-        cursor.execute("""SELECT p.id_producto, p.nombre, p.precio, p.stock, c.nombre AS categoria FROM productos p 
+        cursor.execute("""SELECT p.id_producto, p.nombre, p.precio, p.stock, p.imagen, c.nombre AS categoria FROM productos p 
             INNER JOIN categorias c ON p.id_categoria = c.id_categoria ORDER BY p.nombre""")
         productos = cursor.fetchall()
         cursor.close()

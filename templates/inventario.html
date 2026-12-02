@@ -8,7 +8,8 @@
 <section class="contenedor-formulario">
     <h2>Registrar nuevo producto</h2>
 
-    <form method="POST" action="{{ url_for('inventario') }}">
+    <form method="POST" action="{{ url_for('inventario') }}"
+        enctype="multipart/form-data">
 
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
@@ -47,6 +48,13 @@
                     <option value="{{ categoria.id_categoria }}"> {{ categoria.nombre }}</option>
                 {% endfor %}
             </select>
+
+            <label for="imagen">Imagen del producto:</label>
+            <input
+                type="file"
+                id="imagen"
+                name="imagen"
+                accept=".jpg,.jpeg,.png,.webp">
 
             <button type="submit">Registrar producto</button>
     </form>
